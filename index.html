@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>أكروبوليس الحديد — Acropolis of Iron</title>
+  <style>
+    :root {
+      --bg: #0c0d12;
+      --panel: rgba(18, 17, 24, 0.9);
+      --ink: #0a0b0f;
+      --parchment: #f4efe6;
+      --purple: #9b5de5;
+      --crimson: #c93b4b;
+      --bronze: #d49b4b;
+      --gold: #f5c96b;
+      --muted: #b7b2c2;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--parchment);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+    .hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; z-index: 5; pointer-events: none; flex-wrap: wrap;
+    }
+    .pill {
+      background: var(--panel);
+      border: 2px solid var(--ink);
+      box-shadow: 0 0 0 1px rgba(245, 201, 107, 0.28), 0 8px 20px rgba(0,0,0,0.5);
+      border-radius: 12px; padding: 7px 13px;
+      display: flex; align-items: center; gap: 12px; font-size: 13px;
+    }
+    .hp-bars { display: flex; gap: 5px; }
+    .hp-pip {
+      width: 14px; height: 16px; border-radius: 4px;
+      border: 2px solid var(--ink); background: var(--crimson);
+    }
+    .hp-pip.off { background: rgba(255,255,255,0.12); }
+    .cd-tag { color: var(--gold); font-weight: 700; }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 12;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(16,15,24,0.72), rgba(7,7,11,0.95));
+      padding: 18px;
+    }
+    .card {
+      max-width: 580px; width: 100%;
+      background: var(--panel);
+      border: 2.5px solid var(--ink);
+      box-shadow: 0 0 0 1px rgba(155, 93, 229, 0.45), 0 24px 60px rgba(0,0,0,0.75);
+      border-radius: 18px; padding: 26px 22px; text-align: center;
+    }
+    .card h1 { margin: 0 0 6px; font-size: 28px; color: var(--gold); }
+    .sub { color: #d5b8ff; font-size: 13px; margin-bottom: 14px; }
+    .card p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0 0 16px; }
+    .grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+      font-size: 12.5px; margin-bottom: 18px; text-align: right;
+    }
+    .grid div {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(244,239,230,0.14);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .btn {
+      background: linear-gradient(135deg, var(--gold), var(--bronze));
+      color: var(--ink); border: 2px solid var(--ink);
+      border-radius: 12px; padding: 12px 28px;
+      font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    .btn:active { transform: scale(0.97); }
+
+    .touch {
+      position: fixed; bottom: 14px; left: 14px; right: 14px;
+      display: none; justify-content: space-between; align-items: flex-end;
+      z-index: 6; pointer-events: none;
+    }
+    .t-group { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; max-width: 48vw; }
+    .t-btn {
+      min-width: 54px; height: 54px; padding: 0 10px; border-radius: 14px;
+      border: 2px solid var(--ink); background: rgba(20, 19, 28, 0.85);
+      color: var(--parchment); font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .t-btn.on { background: rgba(155, 93, 229, 0.45); border-color: var(--gold); }
+    @media (pointer: coarse), (max-width: 900px) { .touch { display: flex; } }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="pill">
+      <div class="hp-bars" id="hpBars"></div>
+      <span id="stageLabel">المرحلة 1: خنادق المنجنيق</span>
+    </div>
+    <div class="pill">
+      <span id="scribesLabel">النُسّاخ: 0/2</span>
+      <span class="cd-tag" id="paradoxLabel">المفارقة: جاهزة</span>
+      <span id="bossLabel" style="display:none;color:#ff8fa3;font-weight:700;">دوغما: 100%</span>
+    </div>
+  </div>
+
+  <canvas id="c"></canvas>
+
+  <div class="touch">
+    <div class="t-group">
+      <div class="t-btn" data-code="ArrowLeft">◀</div>
+      <div class="t-btn" data-code="ArrowRight">▶</div>
+      <div class="t-btn" data-code="Space">قفز</div>
+    </div>
+    <div class="t-group" style="justify-content:flex-end;">
+      <div class="t-btn" data-code="KeyJ">صدّ/عصا</div>
+      <div class="t-btn" data-code="ShiftLeft">اندفاع</div>
+      <div class="t-btn" data-code="KeyE">مفارقة</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="card">
+      <div class="sub">حملة البرهان • أكشن ومنصات 2D كلاسيكي</div>
+      <h1>أكروبوليس الحديد</h1>
+      <p>
+        يقود <strong>سقراطيس</strong> أردية الفلسفة ضد <strong>مملكة الصدأ</strong> عبر ثلاثة فصول:
+        أنقذ نُسّاخ الرواق، اصمد أمام رياح السور المكسور، واعكس لهيب <strong>البارون دوغما</strong> بردائك.
+      </p>
+      <div class="grid">
+        <div><strong>الحركة:</strong> A / D أو الأسهم</div>
+        <div><strong>القفز:</strong> Space / W / ↑</div>
+        <div><strong>الاندفاع الردائي:</strong> Shift / K (يتفادى السهام)</div>
+        <div><strong>الصدّ والعصا:</strong> J / X / كليك (يعكس المقذوفات)</div>
+        <div><strong>المفارقة:</strong> E / Q (تبطئ العدو وتثبّته)</div>
+        <div><strong>الهدف:</strong> عبر المراحل الـ 3 واهزم دوغما</div>
+      </div>
+      <button class="btn" id="startBtn">ابدأ الحصار</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('startBtn');
+    const hpBars = document.getElementById('hpBars');
+    const stageLabel = document.getElementById('stageLabel');
+    const scribesLabel = document.getElementById('scribesLabel');
+    const paradoxLabel = document.getElementById('paradoxLabel');
+    const bossLabel = document.getElementById('bossLabel');
+
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    }
+    function playBell(freq = 620, dur = 0.22, gainVal = 0.08) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + dur);
+      g.gain.setValueAtTime(gainVal, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + dur);
+    }
+    function playClang(freq = 165, dur = 0.14) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.55, now + dur);
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + dur);
+    }
+
+    let W = 0, H = 0, dpr = 1;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const keys = {};
+    const pressed = {};
+    window.addEventListener('keydown', (e) => {
+      if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+      if (!keys[e.code]) pressed[e.code] = true;
+      keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    document.querySelectorAll('.t-btn').forEach(btn => {
+      const code = btn.dataset.code;
+      const down = (ev) => { ev.preventDefault(); ensureAudio(); if (!keys[code]) pressed[code] = true; keys[code] = true; btn.classList.add('on'); };
+      const up = (ev) => { ev.preventDefault(); keys[code] = false; btn.classList.remove('on'); };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('pointerleave', up);
+    });
+    canvas.addEventListener('pointerdown', () => {
+      ensureAudio();
+      if (game.mode === 'playing') pressed['MouseAtk'] = true;
+    });
+    function takePress(code) {
+      if (pressed[code]) { pressed[code] = false; return true; }
+      return false;
+    }
+
+    const STAGES = [
+      {
+        name: 'المرحلة 1: خنادق المنجنيق',
+        worldW: 2500, worldH: 900, windX: 0,
+        platforms: [
+          { x: 0, y: 700, w: 720, h: 200, type: 'stone' },
+          { x: 720, y: 720, w: 680, h: 40, type: 'bridge' },
+          { x: 1400, y: 690, w: 1100, h: 210, type: 'stone' },
+          { x: 460, y: 560, w: 170, h: 22, type: 'stone' },
+          { x: 1620, y: 540, w: 190, h: 22, type: 'stone' }
+        ],
+        scribes: [
+          { x: 540, y: 560, rescued: false },
+          { x: 1710, y: 540, rescued: false }
+        ],
+        enemies: [
+          { kind: 'shield', x: 1560, y: 642, w: 46, h: 48, minX: 1440, maxX: 1950, vx: 80, hp: 3, slow: 0, alive: true, cd: 1 },
+          { kind: 'archer', x: 2050, y: 642, w: 38, h: 48, minX: 2020, maxX: 2120, vx: 0, hp: 2, slow: 0, alive: true, cd: 1.4 }
+        ],
+        catapultCd: 2.6,
+        gateX: 2330, gateY: 570
+      },
+      {
+        name: 'المرحلة 2: السور المكسور',
+        worldW: 2600, worldH: 900, windX: -145,
+        platforms: [
+          { x: 0, y: 710, w: 620, h: 190, type: 'stone' },
+          { x: 740, y: 610, w: 380, h: 26, type: 'stone' },
+          { x: 1230, y: 510, w: 420, h: 26, type: 'stone' },
+          { x: 1760, y: 630, w: 840, h: 270, type: 'stone' },
+          { x: 380, y: 520, w: 160, h: 22, type: 'stone' },
+          { x: 1950, y: 470, w: 190, h: 22, type: 'stone' }
+        ],
+        scribes: [
+          { x: 455, y: 520, rescued: false },
+          { x: 2045, y: 470, rescued: false }
+        ],
+        enemies: [
+          { kind: 'archer', x: 980, y: 562, w: 38, h: 48, minX: 950, maxX: 1050, vx: 0, hp: 2, slow: 0, alive: true, cd: 1.2 },
+          { kind: 'knight', x: 1450, y: 462, w: 54, h: 48, minX: 1260, maxX: 1620, vx: 230, hp: 3, slow: 0, alive: true, cd: 1.1 },
+          { kind: 'shield', x: 2150, y: 582, w: 46, h: 48, minX: 1850, maxX: 2360, vx: 95, hp: 3, slow: 0, alive: true, cd: 1.0 }
+        ],
+        catapultCd: 3.4,
+        gateX: 2430, gateY: 510
+      },
+      {
+        name: 'المرحلة 3: ساحة العرش الحديدي',
+        worldW: 1600, worldH: 900, windX: -65,
+        platforms: [
+          { x: 0, y: 720, w: 1600, h: 180, type: 'stone' },
+          { x: 260, y: 550, w: 230, h: 24, type: 'stone' },
+          { x: 1110, y: 550, w: 230, h: 24, type: 'stone' },
+          { x: 670, y: 430, w: 260, h: 24, type: 'stone' }
+        ],
+        scribes: [],
+        enemies: [],
+        boss: {
+          x: 1220, y: 632, w: 96, h: 88, hp: 16, maxHp: 16,
+          vx: -120, cd: 1.8, slow: 0, exposed: 0, phase2: false, alive: true
+        },
+        catapultCd: 999,
+        gateX: 1480, gateY: 600
+      }
+    ];
+
+    const game = {
+      mode: 'menu',
+      stageIdx: 0,
+      time: 0,
+      camX: 0, camY: 0,
+      shake: 0,
+      catapultTimer: 2.2,
+      projectiles: [],
+      sparks: [],
+      cloth: [],
+      player: {
+        x: 120, y: 620, w: 34, h: 56,
+        vx: 0, vy: 0, facing: 1, grounded: false,
+        hp: 6, maxHp: 6, invuln: 0,
+        dashTimer: 0, dashCd: 0,
+        attackTimer: 0, attackCd: 0,
+        paradoxCd: 0, paradoxFlash: 0
+      }
+    };
+
+    function initCloth() {
+      game.cloth = Array.from({ length: 7 }, (_, i) => ({
+        x: game.player.x, y: game.player.y + 18 + i * 5
+      }));
+    }
+
+    function loadStage(idx) {
+      game.stageIdx = idx;
+      const st = STAGES[idx];
+      st.scribes.forEach(s => s.rescued = false);
+      st.enemies.forEach(e => { e.alive = true; e.slow = 0; e.cd = 1.0; });
+      if (st.boss) {
+        st.boss.hp = st.boss.maxHp; st.boss.alive = true;
+        st.boss.x = 1220; st.boss.vx = -120; st.boss.cd = 1.6; st.boss.slow = 0; st.boss.exposed = 0;
+      }
+      game.projectiles = [];
+      game.player.x = 120; game.player.y = 620;
+      game.player.vx = 0; game.player.vy = 0;
+      game.player.dashTimer = 0; game.player.invuln = 0.6;
+      initCloth();
+      syncHud();
+    }
+
+    function syncHud() {
+      hpBars.innerHTML = '';
+      for (let i = 0; i < game.player.maxHp; i++) {
+        const d = document.createElement('div');
+        d.className = 'hp-pip' + (i >= game.player.hp ? ' off' : '');
+        hpBars.appendChild(d);
+      }
+      const st = STAGES[game.stageIdx];
+      stageLabel.textContent = st.name;
+      if (st.scribes.length) {
+        const r = st.scribes.filter(s => s.rescued).length;
+        scribesLabel.style.display = '';
+        scribesLabel.textContent = `النُسّاخ: ${r}/${st.scribes.length}`;
+      } else {
+        scribesLabel.style.display = 'none';
+      }
+      paradoxLabel.textContent = game.player.paradoxCd > 0
+        ? `المفارقة: ${game.player.paradoxCd.toFixed(1)}ث`
+        : 'المفارقة: جاهزة';
+      if (st.boss && st.boss.alive) {
+        bossLabel.style.display = '';
+        const pct = Math.max(0, Math.round((st.boss.hp / st.boss.maxHp) * 100));
+        bossLabel.textContent = `دوغما: ${pct}%`;
+      } else {
+        bossLabel.style.display = 'none';
+      }
+    }
+
+    function sparks(x, y, color, n = 10) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 70 + Math.random() * 200;
+        game.sparks.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp - 40, life: 0.35 + Math.random()*0.25, color });
+      }
+    }
+
+    function hurtPlayer(dir = -1) {
+      const p = game.player;
+      if (p.invuln > 0 || game.mode !== 'playing') return;
+      p.hp = Math.max(0, p.hp - 1);
+      p.invuln = 1.0;
+      p.vx = dir * 270; p.vy = -250;
+      game.shake = 11;
+      playClang(140, 0.18);
+      sparks(p.x + p.w/2, p.y + p.h/2, '#c93b4b', 14);
+      syncHud();
+      if (p.hp <= 0) {
+        game.mode = 'gameover';
+        overlay.querySelector('h1').textContent = 'سقط برهان سقراطيس';
+        overlay.querySelector('p').textContent = 'سحقت مملكة الصدأ الرداء في هذه المرحلة. أعد المحاولة لإشعال الجدل من جديد.';
+        startBtn.textContent = 'إعادة المرحلة';
+        overlay.style.display = 'flex';
+      }
+    }
+
+    function overlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    startBtn.addEventListener('click', () => {
+      ensureAudio();
+      overlay.style.display = 'none';
+      if (game.mode === 'gameover') {
+        game.player.hp = game.player.maxHp;
+        loadStage(game.stageIdx);
+      } else {
+        game.player.hp = game.player.maxHp;
+        STAGES.forEach(s => { if (s.boss) s.boss.phase2 = false; });
+        loadStage(0);
+      }
+      game.mode = 'playing';
+      for (const k in pressed) delete pressed[k];
+    });
+
+    function update(dt) {
+      game.time += dt;
+      const st = STAGES[game.stageIdx];
+      const p = game.player;
+
+      const windForce = st.windX * 0.45 + Math.sin(game.time * 3.5) * 28;
+      game.cloth[0].x = p.x + (p.facing === 1 ? 6 : p.w - 6);
+      game.cloth[0].y = p.y + 18;
+      for (let i = 1; i < game.cloth.length; i++) {
+        const prev = game.cloth[i - 1];
+        const cur = game.cloth[i];
+        cur.x += (-p.facing * 22 + windForce * 0.12) * dt * 10;
+        cur.y += 18 * dt * 10;
+        const dx = cur.x - prev.x, dy = cur.y - prev.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const seg = 7;
+        cur.x = prev.x + (dx / dist) * seg;
+        cur.y = prev.y + (dy / dist) * seg;
+      }
+
+      if (game.mode !== 'playing') return;
+
+      if (p.invuln > 0) p.invuln -= dt;
+      if (p.dashCd > 0) p.dashCd -= dt;
+      if (p.attackCd > 0) p.attackCd -= dt;
+      if (p.attackTimer > 0) p.attackTimer -= dt;
+      if (p.paradoxFlash > 0) p.paradoxFlash -= dt;
+      if (p.paradoxCd > 0) { p.paradoxCd = Math.max(0, p.paradoxCd - dt); syncHud(); }
+
+      const left = keys['ArrowLeft'] || keys['KeyA'];
+      const right = keys['ArrowRight'] || keys['KeyD'];
+      const jump = takePress('Space') || takePress('ArrowUp') || takePress('KeyW');
+      const dash = takePress('ShiftLeft') || takePress('ShiftRight') || takePress('KeyK');
+      const atk = takePress('KeyJ') || takePress('KeyX') || takePress('MouseAtk');
+      const paradox = takePress('KeyE') || takePress('KeyQ');
+
+      if (dash && p.dashCd <= 0 && p.dashTimer <= 0) {
+        p.dashTimer = 0.22; p.dashCd = 0.7; p.vy = 0;
+        playBell(520, 0.14, 0.05);
+        sparks(p.x + p.w/2, p.y + p.h/2, '#9b5de5', 8);
+      }
+
+      if (p.dashTimer > 0) {
+        p.dashTimer -= dt;
+        p.vx = p.facing * 640;
+      } else {
+        const dir = (right ? 1 : 0) - (left ? 1 : 0);
+        if (dir !== 0) p.facing = dir;
+        const windEffect = p.grounded ? st.windX * 0.25 : st.windX * 0.65;
+        p.vx = dir * 285 + windEffect;
+        p.vy = Math.min(860, p.vy + 1520 * dt);
+      }
+
+      if (jump && p.grounded) {
+        p.vy = -610; p.grounded = false;
+        playBell(440, 0.12, 0.04);
+      }
+
+      if (paradox && p.paradoxCd <= 0) {
+        p.paradoxCd = 4.5;
+        p.paradoxFlash = 0.45;
+        playBell(880, 0.35, 0.09);
+        st.enemies.forEach(e => {
+          if (e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 360) e.slow = 3.2;
+        });
+        if (st.boss && st.boss.alive && Math.hypot(st.boss.x - p.x, st.boss.y - p.y) < 420) {
+          st.boss.slow = 3.0;
+          st.boss.exposed = 3.0;
+        }
+        syncHud();
+      }
+
+      if (atk && p.attackCd <= 0) {
+        p.attackTimer = 0.19; p.attackCd = 0.34;
+        playClang(260, 0.1);
+        const reach = {
+          x: p.facing === 1 ? p.x + p.w : p.x - 66,
+          y: p.y - 6, w: 66, h: p.h + 12
+        };
+        for (const pr of game.projectiles) {
+          if (!pr.reflected && overlap(reach, { x: pr.x - 14, y: pr.y - 14, w: 28, h: 28 })) {
+            pr.reflected = true;
+            pr.vx = -pr.vx * 1.45;
+            pr.vy = -pr.vy * 1.15;
+            pr.dmg = 2;
+            playBell(980, 0.2, 0.08);
+            sparks(pr.x, pr.y, '#f5c96b', 10);
+          }
+        }
+        for (const e of st.enemies) {
+          if (e.alive && overlap(reach, e)) {
+            const behind = (p.facing === 1 && p.x < e.x) || (p.facing === -1 && p.x > e.x);
+            const dmg = (e.kind === 'shield' && !behind && e.slow <= 0) ? 0.5 : 1.5;
+            e.hp -= dmg;
+            playClang(dmg >= 1.5 ? 320 : 120, 0.12);
+            sparks(e.x + e.w/2, e.y + e.h/2, '#f5c96b', 9);
+            if (e.hp <= 0) { e.alive = false; sparks(e.x + e.w/2, e.y + e.h/2, '#9b5de5', 16); }
+          }
+        }
+        if (st.boss && st.boss.alive && overlap(reach, st.boss)) {
+          const dmg = st.boss.exposed > 0 ? 2.2 : 0.7;
+          st.boss.hp -= dmg;
+          game.shake = 7;
+          playClang(st.boss.exposed > 0 ? 360 : 130, 0.14);
+          sparks(st.boss.x + st.boss.w/2, st.boss.y + st.boss.h/2, '#f5c96b', 10);
+          syncHud();
+        }
+      }
+
+      p.x = Math.max(0, Math.min(st.worldW - p.w, p.x + p.vx * dt));
+      const prevBot = p.y + p.h;
+      p.y += p.vy * dt;
+      p.grounded = false;
+      for (const pl of st.platforms) {
+        if (overlap(p, pl) && p.vy >= 0 && prevBot <= pl.y + 26) {
+          p.y = pl.y - p.h; p.vy = 0; p.grounded = true;
+        }
+      }
+      if (p.y > st.worldH + 50) { p.x = 120; p.y = 520; p.vy = 0; hurtPlayer(0); }
+
+      for (const s of st.scribes) {
+        if (!s.rescued && Math.hypot(p.x - s.x, p.y - s.y) < 65) {
+          s.rescued = true;
+          playBell(740, 0.3, 0.08);
+          sparks(s.x, s.y - 20, '#f5c96b', 14);
+          syncHud();
+        }
+      }
+
+      game.catapultTimer -= dt;
+      if (game.catapultTimer <= 0 && game.stageIdx < 2) {
+        game.catapultTimer = st.catapultCd;
+        const tx = p.x + p.w/2;
+        game.projectiles.push({
+          x: tx + 180, y: 120, vx: -220, vy: 140,
+          type: 'boulder', reflected: false, dmg: 1
+        });
+      }
+
+      for (const e of st.enemies) {
+        if (!e.alive) continue;
+        const factor = e.slow > 0 ? 0.25 : 1;
+        if (e.slow > 0) e.slow -= dt;
+        e.cd -= dt * factor;
+        if (e.kind === 'shield' || e.kind === 'knight') {
+          e.x += e.vx * factor * dt;
+          if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+          if (e.x + e.w > e.maxX) { e.x = e.maxX - e.w; e.vx = -Math.abs(e.vx); }
+        }
+        if (e.kind === 'archer' && e.cd <= 0) {
+          e.cd = 2.0;
+          const dir = p.x < e.x ? -1 : 1;
+          game.projectiles.push({ x: e.x + e.w/2, y: e.y + 20, vx: dir * 310, vy: 0, type: 'arrow', reflected: false, dmg: 1 });
+        }
+        if (overlap(p, e) && p.dashTimer <= 0) hurtPlayer(p.x < e.x ? -1 : 1);
+      }
+
+      if (st.boss && st.boss.alive) {
+        const b = st.boss;
+        const factor = b.slow > 0 ? 0.25 : 1;
+        if (b.slow > 0) b.slow -= dt;
+        if (b.exposed > 0) b.exposed -= dt;
+        if (b.hp <= b.maxHp * 0.45) b.phase2 = true;
+        b.x += b.vx * factor * dt;
+        if (b.x < 420) { b.x = 420; b.vx = Math.abs(b.vx); }
+        if (b.x + b.w > 1420) { b.x = 1420 - b.w; b.vx = -Math.abs(b.vx); }
+        b.cd -= dt * factor;
+        if (b.cd <= 0) {
+          b.cd = b.phase2 ? 1.35 : 2.1;
+          const dir = p.x < b.x ? -1 : 1;
+          game.projectiles.push({
+            x: b.x + b.w/2, y: b.y + 36, vx: dir * 290, vy: -40,
+            type: b.phase2 ? 'flame' : 'boulder', reflected: false, dmg: 1
+          });
+        }
+        if (overlap(p, b) && p.dashTimer <= 0) hurtPlayer(p.x < b.x ? -1 : 1);
+        if (b.hp <= 0) {
+          b.alive = false;
+          syncHud();
+          sparks(b.x + b.w/2, b.y + b.h/2, '#f5c96b', 35);
+          game.mode = 'win';
+          overlay.querySelector('h1').textContent = 'سقطت مملكة الصدأ';
+          overlay.querySelector('p').textContent = 'انتصر سقراطيس في أكروبوليس الحديد، ونجا البرهان في العرش الحديدي.';
+          startBtn.textContent = 'العب مجدداً';
+          overlay.style.display = 'flex';
+        }
+      }
+
+      for (let i = game.projectiles.length - 1; i >= 0; i--) {
+        const pr = game.projectiles[i];
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        if (pr.type === 'boulder') pr.vy += 420 * dt;
+
+        if (!pr.reflected && overlap(p, { x: pr.x - 12, y: pr.y - 12, w: 24, h: 24 })) {
+          const immune = (pr.type === 'arrow' && p.dashTimer > 0) || (pr.type === 'flame' && game.stageIdx === 2 && p.attackTimer > 0);
+          if (!immune) hurtPlayer(pr.vx > 0 ? 1 : -1);
+          game.projectiles.splice(i, 1); continue;
+        }
+        if (pr.reflected && st.boss && st.boss.alive && overlap({ x: pr.x - 14, y: pr.y - 14, w: 28, h: 28 }, st.boss)) {
+          st.boss.hp -= 2.5; st.boss.exposed = 2.5;
+          sparks(pr.x, pr.y, '#f5c96b', 14);
+          syncHud();
+          game.projectiles.splice(i, 1); continue;
+        }
+        if (pr.x < -200 || pr.x > st.worldW + 200 || pr.y > st.worldH + 100) game.projectiles.splice(i, 1);
+      }
+
+      const allRescued = st.scribes.every(s => s.rescued);
+      if (game.stageIdx < 2 && allRescued && p.x + p.w >= st.gateX) {
+        playBell(820, 0.4, 0.09);
+        loadStage(game.stageIdx + 1);
+      }
+
+      for (let i = game.sparks.length - 1; i >= 0; i--) {
+        const sp = game.sparks[i];
+        sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vy += 380 * dt; sp.life -= dt;
+        if (sp.life <= 0) game.sparks.splice(i, 1);
+      }
+      const targetX = Math.max(0, Math.min(st.worldW - W, p.x + p.w/2 - W * 0.42));
+      const targetY = Math.max(0, Math.min(st.worldH - H, p.y + p.h/2 - H * 0.62));
+      game.camX += (targetX - game.camX) * Math.min(1, dt * 7);
+      game.camY += (targetY - game.camY) * Math.min(1, dt * 7);
+      if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 32);
+    }
+
+    function draw() {
+      const st = STAGES[game.stageIdx];
+      const sx = (Math.random() - 0.5) * game.shake;
+      const sy = (Math.random() - 0.5) * game.shake;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#2a2d3a'); sky.addColorStop(0.6, '#484452'); sky.addColorStop(1, '#1b1922');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 201, 107, 0.08)';
+      for (let i = 0; i < 4; i++) {
+        const rx = ((i * 340 - game.camX * 0.12) % (W + 400)) - 150;
+        ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx + 120, 0); ctx.lineTo(rx - 40, H); ctx.lineTo(rx - 160, H); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = '#23222e';
+      for (let i = 0; i < 8; i++) {
+        const bx = i * 320 - (game.camX * 0.25) % 320;
+        ctx.fillRect(bx, H - 360, 120, 260);
+      }
+      ctx.fillStyle = '#17161f';
+      for (let i = 0; i < 12; i++) {
+        const wx = i * 210 - (game.camX * 0.5) % 210;
+        ctx.fillRect(wx, H - 250, 140, 180);
+      }
+
+      ctx.save();
+      ctx.translate(-game.camX + sx, -game.camY + sy);
+
+      for (const pl of st.platforms) {
+        ctx.fillStyle = pl.type === 'bridge' ? '#6c3b24' : '#32303d';
+        ctx.strokeStyle = '#0a0b0f'; ctx.lineWidth = 3;
+        ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+        ctx.strokeRect(pl.x, pl.y, pl.w, pl.h);
+        if (pl.type === 'bridge') {
+          ctx.fillStyle = 'rgba(255, 110, 60, 0.35)';
+          ctx.fillRect(pl.x, pl.y - 6, pl.w, 8);
+        }
+      }
+
+      const gateOpen = game.stageIdx === 2 || st.scribes.every(s => s.rescued);
+      ctx.fillStyle = gateOpen ? 'rgba(245, 201, 107, 0.28)' : 'rgba(201, 59, 75, 0.25)';
+      ctx.strokeStyle = gateOpen ? '#f5c96b' : '#c93b4b';
+      ctx.lineWidth = 3;
+      ctx.fillRect(st.gateX, st.gateY, 54, 130);
+      ctx.strokeRect(st.gateX, st.gateY, 54, 130);
+
+      for (const s of st.scribes) {
+        ctx.fillStyle = s.rescued ? '#9b5de5' : '#f4efe6';
+        ctx.strokeStyle = '#0a0b0f'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(s.x, s.y - 24, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      for (const e of st.enemies) {
+        if (!e.alive) continue;
+        ctx.fillStyle = e.slow > 0 ? '#9b5de5' : '#585b69';
+        ctx.strokeStyle = '#0a0b0f'; ctx.lineWidth = 3;
+        ctx.fillRect(e.x, e.y, e.w, e.h); ctx.strokeRect(e.x, e.y, e.w, e.h);
+        if (e.kind === 'shield') {
+          ctx.fillStyle = '#c93b4b';
+          ctx.fillRect(e.x + (e.vx > 0 ? e.w - 8 : 0), e.y + 4, 8, e.h - 8);
+        }
+      }
+
+      if (st.boss && st.boss.alive) {
+        const b = st.boss;
+        ctx.fillStyle = b.exposed > 0 ? '#f5c96b' : (b.phase2 ? '#8f2438' : '#3d3f4d');
+        ctx.strokeStyle = '#0a0b0f'; ctx.lineWidth = 4;
+        ctx.fillRect(b.x, b.y, b.w, b.h); ctx.strokeRect(b.x, b.y, b.w, b.h);
+      }
+
+      for (const pr of game.projectiles) {
+        ctx.fillStyle = pr.reflected ? '#f5c96b' : (pr.type === 'flame' ? '#ff6b35' : '#d49b4b');
+        ctx.strokeStyle = '#0a0b0f'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.type === 'arrow' ? 7 : 12, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+
+      const p = game.player;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(game.cloth[0].x, game.cloth[0].y);
+      for (let i = 1; i < game.cloth.length; i++) ctx.lineTo(game.cloth[i].x, game.cloth[i].y);
+      ctx.lineWidth = 14; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0a0b0f'; ctx.stroke();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = game.stageIdx === 2 ? '#f5c96b' : '#f4efe6'; ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#9b5de5'; ctx.stroke();
+      ctx.restore();
+
+      if (p.invuln <= 0 || Math.floor(game.time * 18) % 2 === 0) {
+        ctx.fillStyle = '#f4efe6'; ctx.strokeStyle = '#0a0b0f'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(p.x + 4, p.y + 4, p.w - 8, p.h - 4, 10);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#9b5de5';
+        ctx.fillRect(p.x + 4, p.y + 24, p.w - 8, 5);
+        const staffX = p.facing === 1 ? p.x + p.w + 8 : p.x - 8;
+        ctx.strokeStyle = '#d49b4b'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(staffX, p.y + 6); ctx.lineTo(staffX, p.y + p.h); ctx.stroke();
+
+        if (p.attackTimer > 0) {
+          ctx.strokeStyle = game.stageIdx === 2 ? '#ffd166' : '#d5b8ff';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          if (p.facing === 1) ctx.arc(p.x + p.w + 16, p.y + p.h/2, 36, -0.95, 0.95);
+          else ctx.arc(p.x - 16, p.y + p.h/2, 36, Math.PI - 0.95, Math.PI + 0.95);
+          ctx.stroke();
+        }
+      }
+
+      if (p.paradoxFlash > 0) {
+        ctx.strokeStyle = `rgba(155, 93, 229, ${p.paradoxFlash * 1.8})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(p.x + p.w/2, p.y + p.h/2, (0.5 - p.paradoxFlash) * 650, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      for (const sp of game.sparks) {
+        ctx.fillStyle = sp.color;
+        ctx.fillRect(sp.x - 3, sp.y - 3, 6, 6);
+      }
+
+      ctx.restore();
+    }
+
+    let last = performance.now();
+    initCloth();
+    syncHud();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      update(dt); draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
